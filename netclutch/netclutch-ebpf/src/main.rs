@@ -4,7 +4,7 @@
 use core::panic;
 
 use aya_ebpf::{
-    bindings::cgroup, helpers::bpf_get_current_cgroup_id, macros::{cgroup_skb, map}, maps::HashMap, programs::SkBuffContext,
+    helpers::bpf_skb_cgroup_id, macros::{cgroup_skb, map}, maps::HashMap, programs::SkBuffContext,
 };
 use netclutch_common::TrafficStats;
 
@@ -29,7 +29,7 @@ pub fn netclutch_ingress(ctx:SkBuffContext) -> i32
 fn record_bytes(ctx: &SkBuffContext, is_egress: bool)
 {
     let cgroup_id = unsafe {
-        bpf_get_current_cgroup_id()
+        bpf_skb_cgroup_id(ctx.skb.skb)
     };
     let bytes = ctx.len() as u64;
 
