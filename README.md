@@ -1,56 +1,37 @@
-# netclutch
+# Netclutch
+
+A kernel-level network bandwidth monitor and rate limiter for linux built using Rust with eBPF and cgroups v2.
+
+## Features
+- **Per-Application Monitoring**
+- **Real-Time Throttling**
+- **Kernel level enforcement**
+- **Interactive TUI**
+
+## How it works
+1. **Kernel Layer (`netclutch-ebpf`):** Attaches `cgroup_skb/ingress` and `cgroup_skb/egress` eBPF programs to `/sys/fs/cgroup`. Every packet is attributed to its owning socket's cgroup via `bpf_skb_cgroup_id()` and checked against a per-cgroup token bucket in a BPF `HashMap`. Packets exceeding the configured rate are dropped, letting TCP congestion control naturally throttle the connection.
+2. **Userspace TUI (`netclutch`):** Polls the `STATS` BPF map every second to compute live throughput, resolves cgroup v2 inodes to process names via `/sys/fs/cgroup` and `/proc`, and writes rate-limit updates directly to the `LIMITS` BPF map.
 
 ## Prerequisites
-
-1. stable rust toolchains: `rustup toolchain install stable`
-1. nightly rust toolchains: `rustup toolchain install nightly --component rust-src`
-1. (if cross-compiling) rustup target: `rustup target add ${ARCH}-unknown-linux-musl`
-1. (if cross-compiling) LLVM: (e.g.) `brew install llvm` (on macOS)
-1. bpf-linker: `cargo install bpf-linker` (`--no-default-features` on macOS)
+- **Linux** with **cgroup v2** mounted at `/sys/fs/cgroup`(verify with `mount | grep cgroup2`)
+- **Rust** (stable + nightly with `rust-src`)
+- **`bpf-linker`** (`cargo install bpf-linker`)
+- **LLVM / Clang**
 
 ## Build & Run
 
-Use `cargo build`, `cargo check`, etc. as normal. Run your program with:
+```bash
+rustup toolchain install nightly --component rust-src
+cargo install bpf-linker
 
-```shell
-cargo run --release
+# Clone and build
+git clone https://github.com/jathin317/netclutch.git
+cd netclutch
+cargo build --release
+
+# Run (requires root / CAP_BPF + CAP_NET_ADMIN to attach eBPF hooks)
+sudo ./target/release/netclutch
 ```
 
-Cargo build scripts are used to automatically build the eBPF correctly and include it in the
-program.
-
-## Cross-compiling on macOS
-
-Cross compilation should work on both Intel and Apple Silicon Macs.
-
-```shell
-cargo build --package netclutch --release \
-  --target=${ARCH}-unknown-linux-musl \
-  --config=target.${ARCH}-unknown-linux-musl.linker=\"rust-lld\"
-```
-The cross-compiled program `target/${ARCH}-unknown-linux-musl/release/netclutch` can be
-copied to a Linux server or VM and run there.
-
-## License
-
-With the exception of eBPF code, netclutch is distributed under the terms
-of either the [MIT license] or the [Apache License] (version 2.0), at your
-option.
-
-Unless you explicitly state otherwise, any contribution intentionally submitted
-for inclusion in this crate by you, as defined in the Apache-2.0 license, shall
-be dual licensed as above, without any additional terms or conditions.
-
-### eBPF
-
-All eBPF code is distributed under either the terms of the
-[GNU General Public License, Version 2] or the [MIT license], at your
-option.
-
-Unless you explicitly state otherwise, any contribution intentionally submitted
-for inclusion in this project by you, as defined in the GPL-2 license, shall be
-dual licensed as above, without any additional terms or conditions.
-
-[Apache license]: LICENSE-APACHE
-[MIT license]: LICENSE-MIT
-[GNU General Public License, Version 2]: LICENSE-GPL2
+## Screenshots
+![Alt text](image.png)
