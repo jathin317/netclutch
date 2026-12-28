@@ -7,8 +7,23 @@ use std::time::Duration;
 use anyhow::Context;
 use aya::maps::HashMap as BpfHashMap;
 use aya::programs::{CgroupAttachMode, CgroupSkb, CgroupSkbAttachType};
-use netclutch_common::TrafficStats;
+use netclutch_common::{CgroupLimit, TokenBucket, TrafficStats};
 use tokio::time;
+
+use clap::Parser;
+
+#[derive(Parser, Debug)]
+struct Args
+{
+    #[arg(long)]
+    cgroup: Option<u64>,
+
+    #[arg(long, default_value_t = 0)]
+    down_kbps: u64,
+
+    #[arg(long, default_value_t = 0)]
+    up_kbps: u64,
+}
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -26,8 +41,32 @@ async fn main() -> anyhow::Result<()> {
     ingress.load()?;
     ingress.attach(&cgroup, CgroupSkbAttachType::Ingress, CgroupAttachMode::Single)?;
 
+    let args = Args::parse();
+
+    let mut limits_map: BpfHashMap<_, u64, CgroupLimit> = BpfHashMap::try_from(ebpf.map_mut("LIMITS").unwrap())?;
+
+    if let Some(target_cgroup) = args.cgroup {
+        let down_bps = args.down_kbps * 1024;
+        let up_bps = args.up_kbps * 1024;
+
+        let limit = CgroupLimit
+        {
+            ingress: TokenBucket
+            {
+                rate_bytes_per_sec: down_bps,
+                burst_bytes: down_bps.max(65_536),
+                tokens: 0,
+                last_refill: 0,
+            },
+            egress: TokenBucket { rate_bytes_per_sec: up_bps, burst_bytes: up_bps.max(65_536), tokens: 0, last_refill: 0 },
+        };
+        limits_map.insert(target_cgroup, limit, 0);
+    }
+
+
     let stats_map: BpfHashMap<_, u64, TrafficStats> =
         BpfHashMap::try_from(ebpf.map("STATS").unwrap())?;
+
 
     let mut prev_stats: StdHashMap<u64, TrafficStats> = StdHashMap::new();
     let mut interval = time::interval(Duration::from_secs(1));
@@ -69,15 +108,16 @@ async fn main() -> anyhow::Result<()> {
         // Clear screen and move cursor to top-left
         print!("\x1B[2J\x1B[1;1H");
         println!(
-            "{:<30} | {:>12} | {:>12} | {:>12} | {:>12}",
-            "APPLICATION / CGROUP", "DOWN/s", "UP/s", "TOTAL DOWN", "TOTAL UP"
+            "{:<10} | {:<25} | {:>12} | {:>12} | {:>12} | {:>12}",
+            "CGROUP ID", "APPLICATION / CGROUP", "DOWN/s", "UP/s", "TOTAL DOWN", "TOTAL UP"
         );
-        println!("{}", "-".repeat(90));
+        println!("{}", "-".repeat(98));
 
-        for (_id, name, rx_rate, tx_rate, total_rx, total_tx) in rows {
+        for (id, name, rx_rate, tx_rate, total_rx, total_tx) in rows {
             println!(
-                "{:<30} | {:>12} | {:>12} | {:>12} | {:>12}",
-                truncate(&name, 30),
+                "{:<10} | {:<25} | {:>12} | {:>12} | {:>12} | {:>12}",
+                id,
+                truncate(&name, 25),
                 format_rate(rx_rate),
                 format_rate(tx_rate),
                 format_bytes(total_rx),
