@@ -18,7 +18,23 @@ A kernel-level network bandwidth monitor and rate limiter for linux built using 
 - **`bpf-linker`** (`cargo install bpf-linker`)
 - **LLVM / Clang**
 
-## Build & Run
+## Quick Start (Prebuilt Binary)
+
+Download the latest release for Linux (`x86_64`) without needing Rust or `bpf-linker`:
+
+```bash
+# Download and extract
+curl -LO [https://github.com/jathin317/netclutch/releases/download/v0.1.0/netclutch-v0.1.0-x86_64-linux.tar.gz](https://github.com/jathin317/netclutch/releases/download/v0.1.0/netclutch-v0.1.0-x86_64-linux.tar.gz)
+tar -xzf netclutch-v0.1.0-x86_64-linux.tar.gz
+
+# Run (requires root to attach eBPF hooks)
+sudo ./netclutch
+
+# (Optional) Install it globally so you can run sudo netclutch from anywhere:
+sudo mv netclutch /usr/local/bin/
+```
+
+## Build from Source
 
 ```bash
 rustup toolchain install nightly --component rust-src
